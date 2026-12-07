@@ -8,8 +8,10 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "jupyter>=1.1.1",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
+    "tokenizers>=0.23.3",
 ]
 
 [project.scripts]
