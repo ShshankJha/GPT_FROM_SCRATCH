@@ -1,4 +1,6 @@
 """
+These test cases were provide by claude to help ensure I was actually progressing in the right direction. 
+
 Tests for the tokeniser, token embedding and positional embedding.
 
 How to run (from the folder your code is in):
