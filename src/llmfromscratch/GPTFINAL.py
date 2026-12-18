@@ -18,13 +18,63 @@ class Tokeniser:
     def decode(self, ids):
         return self.tokenizer.decode(ids)
 
+class DatasetGen:
+    def __init__(self, txt, tokenmaker_path, max_length, stride):
+        self.input_ids = []     # input token 
+        self.target_ids = []    # indexed prediction
+
+        tokeniser = Tokeniser(tokenmaker_path)      
+        token_ids = tokeniser.encoder(txt)
+
+        for i in range(0, len(token_ids)- max_length, stride):
+            input_chunk = token_ids[i: i+max_length]
+            target_chunk = token_ids[i+1 : i + max_length + 1]
+            self.input_ids.append(torch.tensor(input_chunk))
+            self.target_ids.append(torch.tensor(target_chunk))
+
+    def __len__(self):
+        return len(self.input_ids)
+
+    def __getitem__(self, index): #returns all the rows
+        return self.input_ids[index], self.target_ids[index] 
+
 class Data:
-    def __init__(self,):
+    def __init__(self,text, path, batch_size, max_length, stride, shuffle=True, drop_last=True, num_worker=0):
+        self.path = path
+        self.NumBatch = batch_size
+        self.ContextWin = max_length
+        self.WindowSlider = stride
+        self.shuffle = shuffle
+        self.Drop = drop_last
+        self.NumWorker = num_worker
+        self.dataset = DatasetGen(text, path, max_length=max_length, stride=stride)
 
-        pass
+    def dataloader(self):
+        Dataloader = DataLoader(
+            dataset= self.dataset,
+            batch_size= self.NumBatch,
+            shuffle=self.shuffle,
+            drop_last= self.drop_last,
+            num_workers= self.NumWorker
+        )
+        return Dataloader
 
-    def forward(self,):
-        pass
+class embedding:
+    def __init__(self, voacb_Size, context_window, dimension, input):
+        self.token_embedding_layer = torch.nn.Embedding(voacb_Size,dimension)
+        self.positional_embedding_layer = torch.nn.Embedding(context_window, dimension)
+        self.token = input
+        self.embedding = None
+        self.contextLen = context_window
+
+    def Embedding(self):
+        token_embedding = self.token_embedding_layer(self.token)
+        positional = self.positional_embedding_layer(torch.arange(self.contextLen))
+
+        self.embedding = token_embedding + positional
+        input_embedding = self.embedding
+
+        return input_embedding
 
 class CasualAttention(nn.Module):
     def __init__(self, dim_in, dim_out, grad = False, dropout = 0.5):
@@ -57,4 +107,3 @@ class CasualAttention(nn.Module):
 if __name__ == "__main__":
      Tokeniser_path = "/Users/shshankj/Desktop/dev/LLMFromScratch/BPE.tokenizer.json"
 
-     
