@@ -54,27 +54,30 @@ class Data:
             dataset= self.dataset,
             batch_size= self.NumBatch,
             shuffle=self.shuffle,
-            drop_last= self.drop_last,
+            drop_last= self.Drop,
             num_workers= self.NumWorker
         )
         return Dataloader
 
-class embedding:
-    def __init__(self, voacb_Size, context_window, dimension, input):
-        self.token_embedding_layer = torch.nn.Embedding(voacb_Size,dimension)
-        self.positional_embedding_layer = torch.nn.Embedding(context_window, dimension)
-        self.token = input
+class embedding(nn.modules):
+    def __init__(self, voacb_Size, context_window, dimension):
+        super().__init__()
+        self.token_embedding_layer = torch.nn.Embedding(voacb_Size,dimension) #4096 x 128
+        self.positional_embedding_layer = torch.nn.Embedding(context_window, dimension) #256 x128
         self.embedding = None
-        self.contextLen = context_window
 
-    def Embedding(self):
-        token_embedding = self.token_embedding_layer(self.token)
-        positional = self.positional_embedding_layer(torch.arange(self.contextLen))
+    def Embedding(self, ids): #ids input from token embedding layer 
+        batches, tokens = ids.shape # 32, 256
+        #replaces each token with a vector [32, 256, 128]
+        token_embedding = self.token_embedding_layer(ids) 
 
-        self.embedding = token_embedding + positional
-        input_embedding = self.embedding
+        #Just makes a vector 0-128 and places this in the same location as ids
+        position = torch.arange(tokens, device= ids.device)
 
-        return input_embedding
+        # bassically a look up table [256, 128] 
+        positional = self.positional_embedding_layer(position)
+
+        return token_embedding + positional
 
 class CasualAttention(nn.Module):
     def __init__(self, dim_in, dim_out, grad = False, dropout = 0.5):
