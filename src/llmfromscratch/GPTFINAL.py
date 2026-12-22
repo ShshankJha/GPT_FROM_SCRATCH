@@ -92,9 +92,9 @@ class CasualAttention(nn.Module):
         self.dropout = torch.nn.Dropout(dropout)
 
     def forward(self, VectorEmbedding):
-        Query = VectorEmbedding @ Q_Matrix
-        Keys = VectorEmbedding @ K_Matrix
-        Values = VectorEmbedding @ V_Matrix
+        Query = VectorEmbedding @ self.Q_Matrix
+        Keys = VectorEmbedding @ self.K_Matrix
+        Values = VectorEmbedding @ self.V_Matrix
 
         Scores = Query @ Keys.T
         K_colm = Keys.shape[-1]
@@ -106,6 +106,22 @@ class CasualAttention(nn.Module):
         context_vector = AttentionScore @ Values
 
         return context_vector
+
+class LayerNorm(nn.Module):
+    def __init__(self, emb_dim = 128):
+        super().__init__()
+        self.scale = torch.nn.Parameter(torch.ones(emb_dim))
+        self.shift = torch.nn.Parameter(torch.zeros(emb_dim))
+        self.eps = 1e-5
+
+    def forward(self, ids):
+        mean = ids.mean(dim = -1, keepdim = True)
+        variance = ids.var(dim=-1, keepdim = True, unbiased = False)
+        x = (ids - mean) / torch.sqrt(variance + self.eps)
+        return self.scale * x + self.shift
+
+
+
 
 if __name__ == "__main__":
      Tokeniser_path = "/Users/shshankj/Desktop/dev/LLMFromScratch/BPE.tokenizer.json"
