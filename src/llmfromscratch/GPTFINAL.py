@@ -120,7 +120,9 @@ class LayerNorm(nn.Module):
         x = (ids - mean) / torch.sqrt(variance + self.eps)
         return self.scale * x + self.shift
 
-
+class FeedForward(nn.Module):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
 
 
 if __name__ == "__main__":
