@@ -92,6 +92,18 @@ class CasualAttention(nn.Module):
 
         return context_vector # (batches, 256, 128)
 
+class Dropout(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.p = cfg["drop_rate"]          # e.g. 0.1 means drop 10% of the numbers
+
+    def forward(self, x):
+        if not self.training or self.p == 0.0:
+            return x                       # evaluation or generation: do nothing
+
+        keep = (torch.rand_like(x) > self.p).float()   # 1 = keep, 0 = drop, chosen at random
+        return x * keep / (1 - self.p)                 # scale up the survivors
+
 class LayerNormalisation(nn.Module):
     def __init__(self, cfg):
         super().__init__()
@@ -124,6 +136,34 @@ class FeedForward(nn.Module):
     def forward(self, x):
         return self.layer(x)
 
+class TransformerBlock(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.attention = CasualAttention(
+            dim_in= cfg["emb_dim"],
+            dim_out= cfg["emb_dim"],
+            grad = cfg["grad"],
+            dropout= cfg["drop_rate"]
+        )
+
+        self.ff = FeedForward(cfg)
+        self.norm1 = LayerNormalisation(cfg)
+        self.norm2 = LayerNormalisation(cfg)
+        self.dropout = Dropout(cfg)
+
+    def forward(self, x):
+        shortcut = x
+        x = self.norm1(x)
+        x = self.attention(x)
+        x = x + shortcut
+
+        shortcut = x
+        x = self.norm2(x)
+        x = self.ff(x)
+        x = self.dropout(x)
+        x = shortcut + x
+
+        return x
 
 
 
