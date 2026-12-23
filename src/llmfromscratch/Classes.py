@@ -8,8 +8,8 @@ from pathlib import *
 from tokenizers import Tokenizer
 
 class Tokeniser: 
-    def __init__(self, cfg):
-            self.tokeniser = Tokenizer.from_file(str(cfg["TokenPath"]))
+    def __init__(self, path ):
+            self.tokeniser = Tokenizer.from_file(str(path))
             self.vocab_size = self.tokeniser.get_vocab_size()
             self.id_eot = self.tokeniser.token_to_id("<|endoftext|>")
             
@@ -44,7 +44,6 @@ class Data:
         with open(cfg["DataPath"], "r", encoding= "utf-8") as f:
             raw_text = f.read()
 
-        self.text = raw_text
         self.TokenPath = cfg["TokenPath"]
         self.NumBatch = cfg["batch"]
         self.ContextWin = cfg["Context_size"]
@@ -52,7 +51,7 @@ class Data:
         self.shuffle = cfg['shuffle']
         self.Drop = cfg['drop_last']
         self.NumWorker = cfg['num_worker']
-        self.dataset = DatasetGen(self.text, cfg["TokenPath"], cfg["Context_size"], cfg["Stride"])
+        self.dataset = DatasetGen(raw_text[:1000000], cfg["TokenPath"], cfg["Context_size"], self.WindowSlider)
 
     def dataloader(self):
         Dataloader = DataLoader(
@@ -68,11 +67,11 @@ class CasualAttention(nn.Module):
     def __init__(self, dim_in, dim_out, grad = False, dropout = 0.5):
         super().__init__()
         #Query
-        self.Q_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out), requires_grad= grad)
+        self.Q_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out) * 0.02, requires_grad= grad)
         #Keys
-        self.K_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out), requires_grad= grad)
+        self.K_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out) * 0.02, requires_grad= grad)
         #Values
-        self.V_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out), requires_grad= grad)
+        self.V_Matrix = torch.nn.Parameter(torch.randn(dim_in, dim_out) * 0.02, requires_grad= grad)
         #Causal Mask
         self.dropout = torch.nn.Dropout(dropout)
 
@@ -81,7 +80,7 @@ class CasualAttention(nn.Module):
         Keys = VectorEmbedding @ self.K_Matrix
         Values = VectorEmbedding @ self.V_Matrix
 
-        Scores = Query @ Keys.T
+        Scores = Query @ Keys.transpose(-2,-1)
         K_colm = Keys.shape[-1]
         temp = Scores / K_colm**0.5
         causal_mask = torch.triu(torch.ones(temp.size(-1), temp.size(-1), dtype=torch.bool, device= temp.device), diagonal=1)
@@ -128,9 +127,9 @@ class FeedForward(nn.Module):
     def __init__(self, cfg):
         super().__init__()
         self.layer = nn.Sequential(
-            nn.Linear(cfg["emd_dim"], cfg["emd_dim"]*4),
+            nn.Linear(cfg["emb_dim"], cfg["emb_dim"]*4),
             GELU(), 
-            nn.Linear(4*cfg["emd_dim"], cfg["emd_dim"])
+            nn.Linear(4*cfg["emb_dim"], cfg["emb_dim"])
         )
 
     def forward(self, x):
