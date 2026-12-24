@@ -40,18 +40,15 @@ class DatasetGen:
         return self.input_ids[index], self.target_ids[index] 
 
 class Data:
-    def __init__(self, cfg):
-        with open(cfg["DataPath"], "r", encoding= "utf-8") as f:
+    def __init__(self, cfg, path, max_char):
+        with open(path, "r", encoding= "utf-8") as f:
             raw_text = f.read()
 
-        self.TokenPath = cfg["TokenPath"]
         self.NumBatch = cfg["batch"]
-        self.ContextWin = cfg["Context_size"]
-        self.WindowSlider = cfg["stride"]
         self.shuffle = cfg['shuffle']
         self.Drop = cfg['drop_last']
         self.NumWorker = cfg['num_worker']
-        self.dataset = DatasetGen(raw_text[:1000000], cfg["TokenPath"], cfg["Context_size"], self.WindowSlider)
+        self.dataset = DatasetGen(raw_text[:max_char], cfg["TokenPath"], cfg["Context_size"], cfg["stride"])
 
     def dataloader(self):
         Dataloader = DataLoader(
@@ -62,6 +59,7 @@ class Data:
             num_workers= self.NumWorker
         )
         return Dataloader
+    
 
 class CasualAttention(nn.Module):
     def __init__(self, dim_in, dim_out, grad = False, dropout = 0.5):

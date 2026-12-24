@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import torch
 from tokenizers import Tokenizer
 from Classes import * 
+from pathlib import *
 
 class GPT(nn.Module):
     def __init__(self, CFG):
@@ -29,8 +30,31 @@ class GPT(nn.Module):
 
         return logit
 
+def GenerateText(model, idx, max_new_token, context_size):
+    for _ in range(max_new_token):
+        idx_cond = idx[:, -context_size:]
+        with torch.no_grad():
+            logits = model(idx_cond)
 
+        logits = logits[:,-1,:]
+        probas = torch.softmax(logits, dim = -1)
+        idx_next = torch.argmax(probas, dim=-1, keepdim= True)
+        idx = torch.cat((idx, idx_next), dim=-1)
 
+    return idx
+
+@torch.no_grad()
+def evaluate(model, loader, device, n_batches=20):
+    model.eval()
+    losses = []
+    for i, (x, y) in enumerate(loader):
+        if i == n_batches:
+            break
+        x, y = x.to(device), y.to(device)
+        logits = model(x)
+        losses.append(torch.nn.functional.cross_entropy(logits.flatten(0, 1), y.flatten()).item())
+    model.train()
+    return sum(losses) / len(losses)
 
 if __name__ == "__main__":
     GPT_CONFIG = {
@@ -42,87 +66,69 @@ if __name__ == "__main__":
         "drop_rate": 0.0,
         "qkv_bias": False,
         "TokenPath": "/Users/shshankj/Desktop/dev/LLMFromScratch/BPE.tokenizer.json",
-        "DataPath" : "/Users/shshankj/Desktop/dev/LLMFromScratch/data/snippet.txt",
+        "DataPath" : "/Users/shshankj/Desktop/dev/LLMFromScratch/data/train_clean.txt",
+        "TrainPath": "/Users/shshankj/Desktop/dev/LLMFromScratch/data/train_clean.txt",
+        "ValPath": "/Users/shshankj/Desktop/dev/LLMFromScratch/data/val_clean.txt",
         "shuffle" : True,
-        "drop_last" : True, 
+        "drop_last" : True,                
         "num_worker": 0,
         "grad" : True, 
-        "batch" : 8
+        "batch" : 32
     }
 
-    torch.manual_seed(612)
-    loader = Data(GPT_CONFIG).dataloader()
-    model = GPT(GPT_CONFIG)
+    torch.manual_seed(123)
+    
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    print("using", device)
 
-    train, test = next(iter(loader))
-    print(train.shape, test.shape)
+    model = GPT(GPT_CONFIG).to(device)     # the model has to move to the device too
 
-    logits = model(train)
-    print(logits.shape)
+    train_loader = Data(GPT_CONFIG, GPT_CONFIG["TrainPath"], max_char=1000000).dataloader()
+    val_loader = Data(GPT_CONFIG, GPT_CONFIG["ValPath"], max_char=1000000).dataloader()
+    print(len(train_loader), "training batches per epoch")
 
-    loss = torch.nn.functional.cross_entropy(logits.flatten(0,1), test.flatten())
-    print(loss.item())
-
-    #checking all parameters workin
-    total = sum(p.numel() for p in model.parameters())
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(total, trainable)
-
-
+    # ---- 2. Model + optimiser ----
+    model = GPT(GPT_CONFIG).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
-    losslog = []
-    stepslog = []
 
-    for step in range(300):
-        logits = model(train)
-        loss = torch.nn.functional.cross_entropy(logits.flatten(0, 1), test.flatten())
-        
+    # ---- 3. Training loop ----
+    max_steps, eval_every = 2000, 100
+    train_log, val_log, val_steps = [], [], []
+    step = 0
+    while step < max_steps: 
+        for x, y in train_loader:                    # a NEW batch every step
+            x, y = x.to(device), y.to(device)
 
-        optimizer.zero_grad()   # wipe the previous step's gradients
-        loss.backward()         # autograd works out which way to nudge every weight
-        optimizer.step()        # nudge every weight a little in that direction
-        
+            logits = model(x)
+            loss = torch.nn.functional.cross_entropy(logits.flatten(0, 1), y.flatten())
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            train_log.append(loss.item())
 
-        if step % 25 == 0:
-            print(step, loss.item())
-            losslog.append(round(float(loss.item()),2))
-            stepslog.append(step)
+            if step % eval_every == 0:               # ← validation goes HERE
+                val_loss = evaluate(model, val_loader, device)
+                val_log.append(val_loss)
+                val_steps.append(step)
+                print(f"step {step}: train {loss.item():.3f}  val {val_loss:.3f}")
 
-    plt.plot(stepslog, losslog)
-    plt.xlabel("step")
-    plt.ylabel("loss")
-    plt.title("Overfitting one batch")
+            step += 1
+            if step == max_steps:
+                break    
+
+    # plot the graphs    
+    plt.plot(train_log, label="train", alpha=0.5)
+    plt.plot(val_steps, val_log, label="validation")
+    plt.xlabel("step"); plt.ylabel("loss"); plt.legend()
+    plt.savefig("training.png")
     plt.show()
-    plt.close()
 
-    def generate_text_simple(model, idx, max_new_tokens, context_size):
-        for _ in range(max_new_tokens):
-            idx_cond = idx[:, -context_size:]
-            with torch.no_grad():
-                logits = model(idx_cond)
+    torch.save({"model": model.state_dict(), "config": GPT_CONFIG}, "gpt_tinystories.pt")
 
-            logits = logits[:,-1,:]
-            probas = torch.softmax(logits, dim=-1)
-            idx_next = torch.argmax(probas, dim=-1, keepdim=True)
-            idx = torch.cat((idx, idx_next), dim=-1)
-
-        return idx
-
-    start_context = "You are short"
+    # ---- 5. Generate ----
     encoder = Tokenizer.from_file(str(GPT_CONFIG["TokenPath"]))
-    encoded = encoder.encode(start_context).ids
-    print("encoded:", encoded)
-    encoded_tensor = torch.tensor(encoded).unsqueeze(0)
-    print(f"encoded_tensor.shape: {encoded_tensor.shape}")
-
+    encoded = encoder.encode("Once upon a time").ids
+    encoded_tensor = torch.tensor(encoded).unsqueeze(0).to(device)   # ← .to(device) added
     model.eval()
-    out = generate_text_simple(
-        model=model,
-        idx = encoded_tensor,
-        max_new_tokens= 100,
-        context_size= GPT_CONFIG["Context_size"]
-    )
-
-    print(out)
-
+    out = GenerateText(model, encoded_tensor, 1000, GPT_CONFIG["Context_size"])
     print(encoder.decode(out[0].tolist()))
