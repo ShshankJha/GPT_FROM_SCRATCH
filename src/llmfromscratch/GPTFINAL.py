@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import torch
+from tokenizers import Tokenizer
 from Classes import * 
 
 class GPT(nn.Module):
@@ -32,7 +33,6 @@ class GPT(nn.Module):
 
 
 if __name__ == "__main__":
-
     GPT_CONFIG = {
         "Vocab_Size" : 4096,
         "Context_size": 256,
@@ -63,11 +63,11 @@ if __name__ == "__main__":
     loss = torch.nn.functional.cross_entropy(logits.flatten(0,1), test.flatten())
     print(loss.item())
 
-
     #checking all parameters workin
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(total, trainable)
+
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
     losslog = []
@@ -93,5 +93,36 @@ if __name__ == "__main__":
     plt.ylabel("loss")
     plt.title("Overfitting one batch")
     plt.show()
+    plt.close()
 
+    def generate_text_simple(model, idx, max_new_tokens, context_size):
+        for _ in range(max_new_tokens):
+            idx_cond = idx[:, -context_size:]
+            with torch.no_grad():
+                logits = model(idx_cond)
 
+            logits = logits[:,-1,:]
+            probas = torch.softmax(logits, dim=-1)
+            idx_next = torch.argmax(probas, dim=-1, keepdim=True)
+            idx = torch.cat((idx, idx_next), dim=-1)
+
+        return idx
+
+    start_context = "You are short"
+    encoder = Tokenizer.from_file(str(GPT_CONFIG["TokenPath"]))
+    encoded = encoder.encode(start_context).ids
+    print("encoded:", encoded)
+    encoded_tensor = torch.tensor(encoded).unsqueeze(0)
+    print(f"encoded_tensor.shape: {encoded_tensor.shape}")
+
+    model.eval()
+    out = generate_text_simple(
+        model=model,
+        idx = encoded_tensor,
+        max_new_tokens= 100,
+        context_size= GPT_CONFIG["Context_size"]
+    )
+
+    print(out)
+
+    print(encoder.decode(out[0].tolist()))
