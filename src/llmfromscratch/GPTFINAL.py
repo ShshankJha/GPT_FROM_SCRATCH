@@ -81,22 +81,22 @@ if __name__ == "__main__":
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     print("using", device)
 
-    model = GPT(GPT_CONFIG).to(device)     # the model has to move to the device too
+    model = GPT(GPT_CONFIG).to(device)  
 
     train_loader = Data(GPT_CONFIG, GPT_CONFIG["TrainPath"], max_char=1000000).dataloader()
     val_loader = Data(GPT_CONFIG, GPT_CONFIG["ValPath"], max_char=1000000).dataloader()
     print(len(train_loader), "training batches per epoch")
 
-    # ---- 2. Model + optimiser ----
+    # Model + optimiser 
     model = GPT(GPT_CONFIG).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
 
-    # ---- 3. Training loop ----
+    # Training loop 
     max_steps, eval_every = 2000, 100
     train_log, val_log, val_steps = [], [], []
     step = 0
     while step < max_steps: 
-        for x, y in train_loader:                    # a NEW batch every step
+        for x, y in train_loader:                    #a NEW batch every step
             x, y = x.to(device), y.to(device)
 
             logits = model(x)
@@ -106,7 +106,7 @@ if __name__ == "__main__":
             optimizer.step()
             train_log.append(loss.item())
 
-            if step % eval_every == 0:               # ← validation goes HERE
+            if step % eval_every == 0:              #validation
                 val_loss = evaluate(model, val_loader, device)
                 val_log.append(val_loss)
                 val_steps.append(step)
@@ -123,12 +123,13 @@ if __name__ == "__main__":
     plt.savefig("training.png")
     plt.show()
 
+    #save the model
     torch.save({"model": model.state_dict(), "config": GPT_CONFIG}, "gpt_tinystories.pt")
 
-    # ---- 5. Generate ----
+    # Generate 
     encoder = Tokenizer.from_file(str(GPT_CONFIG["TokenPath"]))
     encoded = encoder.encode("Once upon a time").ids
-    encoded_tensor = torch.tensor(encoded).unsqueeze(0).to(device)   # ← .to(device) added
+    encoded_tensor = torch.tensor(encoded).unsqueeze(0).to(device)   
     model.eval()
     out = GenerateText(model, encoded_tensor, 1000, GPT_CONFIG["Context_size"])
     print(encoder.decode(out[0].tolist()))
