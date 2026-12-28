@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import torch
 from tokenizers import Tokenizer
-from Classes import * 
+from .Classes import * 
 from pathlib import *
 
 class GPT(nn.Module):
